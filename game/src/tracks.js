@@ -186,8 +186,24 @@ function buildTrack(def, seed) {
   const corners = detectCorners(samples, def.cornerNames);
   const length = n * SAMPLE_STEP;
   // Par lap: integrate the speed limits with braking, the yardstick for gaps.
+  // Par lap: a velocity profile a good driver could actually match — corner
+  // limits respected, braking at 13 m/s^2 into them, accelerating out at
+  // 7.5 m/s^2. Two backward/forward passes settle the profile around the loop.
+  const profile = samples.map((s) => Math.min(62, s.speedLimit));
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = samples.length - 1; i >= 0; i--) {
+      const next = profile[(i + 1) % samples.length];
+      profile[i] = Math.min(profile[i], Math.sqrt(next * next + 2 * 13 * SAMPLE_STEP));
+    }
+    for (let i = 0; i < samples.length; i++) {
+      const prev = profile[(i - 1 + samples.length) % samples.length];
+      profile[i] = Math.min(profile[i], Math.sqrt(prev * prev + 2 * 7.5 * SAMPLE_STEP));
+    }
+  }
   let parLap = 0;
-  for (const s of samples) parLap += SAMPLE_STEP / Math.max(12, s.speedLimit * 0.92);
+  for (let i = 0; i < samples.length; i++) {
+    parLap += SAMPLE_STEP / Math.max(8, (profile[i] + profile[(i + 1) % samples.length]) / 2);
+  }
   const track = {
     def, samples, corners, length, parLap,
     theme: THEMES[def.theme], surface: SURFACES[def.surface],
